@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+# ワークスペースにクレートがまだない間は、cargo が失敗するので何もしない。
+if ! compgen -G 'crates/*/Cargo.toml' >/dev/null; then
+    echo "pre-push: crates/ にクレートがないため、チェックを飛ばします" >&2
+    exit 0
+fi
+
+cargo test --workspace
+
+# サプライチェーンの検査(ライセンス・脆弱性・禁止クレート・取得元)。deny.toml を使う。
+cargo deny check

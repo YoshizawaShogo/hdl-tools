@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+# 同一ブランチ / PR への連続 push では進行中の旧ランをキャンセルし、最新の push だけを実行する。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+# ワークスペースにクレートがまだない間は cargo が失敗するので、各ステップを飛ばす。
+# 最初のクレートを追加したら、各ステップの `if:` は削除してよい。
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: hashFiles('crates/*/Cargo.toml') != ''
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        if: hashFiles('crates/*/Cargo.toml') != ''
+
+      - run: cargo fmt --all --check
+        if: hashFiles('crates/*/Cargo.toml') != ''
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        if: hashFiles('crates/*/Cargo.toml') != ''
+      - run: cargo doc --workspace --no-deps --all-features
+        if: hashFiles('crates/*/Cargo.toml') != ''
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo test --workspace
+        if: hashFiles('crates/*/Cargo.toml') != ''
+
+  # サプライチェーンの検査: 脆弱性・許可していないライセンス・禁止クレート・
+  # 想定外の取得元があれば失敗する。deny.toml を使う。
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        if: hashFiles('crates/*/Cargo.toml') != ''
+        with:
+          command: check
