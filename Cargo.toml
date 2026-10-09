@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
-# 最初のクレートを crates/ に作ったら ["crates/*"] に変える(空の glob はエラーになるため)。
-members = []
+members = ["crates/*"]
 
 # 各クレートは `license.workspace = true` などでここを継承する。
 [workspace.package]

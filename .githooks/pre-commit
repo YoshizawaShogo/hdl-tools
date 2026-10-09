@@ -1,12 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-# ワークスペースにクレートがまだない間は、cargo が失敗するので何もしない。
-if ! compgen -G 'crates/*/Cargo.toml' >/dev/null; then
-    echo "pre-commit: crates/ にクレートがないため、チェックを飛ばします" >&2
-    exit 0
-fi
-
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
