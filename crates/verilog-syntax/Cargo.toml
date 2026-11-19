@@ -1,0 +1,9 @@
+[package]
+name = "verilog-syntax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+hdl-common = { path = "../hdl-common", version = "0.1.0" }
