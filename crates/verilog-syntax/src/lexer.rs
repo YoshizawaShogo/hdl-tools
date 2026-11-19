@@ -26,6 +26,36 @@ impl<'a> Lexer<'a> {
             .unwrap_or(self.remaining().len());
         self.position += len;
     }
+
+    fn lex_whitespace(&mut self) -> SyntaxKind {
+        self.advance_while(|c| c.is_ascii_whitespace());
+        SyntaxKind::Whitespace
+    }
+
+    fn lex_identifier_or_keyword(&mut self, start: usize) -> SyntaxKind {
+        self.advance_while(is_identifier_continue);
+        let text = &self.src[start..self.position];
+        keyword(text).unwrap_or(SyntaxKind::Identifier)
+    }
+
+    /// Lexes a token starting with `/`: a line comment, a block comment, or a lone slash.
+    fn lex_slash(&mut self) -> SyntaxKind {
+        let remaining = self.remaining();
+        if remaining.starts_with("//") {
+            // The newline is left for the next whitespace token.
+            self.position += remaining.find('\n').unwrap_or(remaining.len());
+            SyntaxKind::LineComment
+        } else if let Some(body) = remaining.strip_prefix("/*") {
+            // An unterminated block comment runs to the end of the source.
+            self.position += body
+                .find("*/")
+                .map_or(remaining.len(), |end| "/*".len() + end + "*/".len());
+            SyntaxKind::BlockComment
+        } else {
+            self.position += 1;
+            SyntaxKind::Error
+        }
+    }
 }
 
 impl Iterator for Lexer<'_> {
@@ -35,12 +65,11 @@ impl Iterator for Lexer<'_> {
         let c = self.remaining().chars().next()?;
 
         let kind = if c.is_ascii_whitespace() {
-            self.advance_while(|c| c.is_ascii_whitespace());
-            SyntaxKind::Whitespace
+            self.lex_whitespace()
         } else if is_identifier_start(c) {
-            self.advance_while(is_identifier_continue);
-            let text = &self.src[start..self.position];
-            keyword(text).unwrap_or(SyntaxKind::Identifier)
+            self.lex_identifier_or_keyword(start)
+        } else if c == '/' {
+            self.lex_slash()
         } else if let Some(kind) = punctuation(c) {
             self.position += c.len_utf8();
             kind
@@ -141,5 +170,35 @@ mod tests {
                 SyntaxKind::Semicolon,
             ]
         );
+    }
+
+    #[test]
+    fn line_comment_stops_before_newline() {
+        assert_eq!(
+            kinds("// note\nmodule"),
+            [
+                SyntaxKind::LineComment,
+                SyntaxKind::Whitespace,
+                SyntaxKind::ModuleKeyword,
+            ]
+        );
+    }
+
+    #[test]
+    fn block_comment_spans_lines() {
+        assert_eq!(
+            kinds("/* a\n b */module"),
+            [SyntaxKind::BlockComment, SyntaxKind::ModuleKeyword]
+        );
+    }
+
+    #[test]
+    fn unterminated_block_comment_runs_to_end() {
+        assert_eq!(kinds("/* a module"), [SyntaxKind::BlockComment]);
+    }
+
+    #[test]
+    fn lone_slash_is_error() {
+        assert_eq!(kinds("/a"), [SyntaxKind::Error, SyntaxKind::Identifier]);
     }
 }
