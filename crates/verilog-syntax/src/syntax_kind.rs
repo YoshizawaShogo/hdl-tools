@@ -10,7 +10,7 @@ pub enum SyntaxKind {
     BlockComment,
 
     // 識別子とキーワード
-    Ident,
+    Identifier,
     ModuleKeyword,
     EndmoduleKeyword,
 

@@ -40,7 +40,10 @@ impl Iterator for Lexer<'_> {
         } else if is_identifier_start(c) {
             self.advance_while(is_identifier_continue);
             let text = &self.src[start..self.position];
-            keyword(text).unwrap_or(SyntaxKind::Ident)
+            keyword(text).unwrap_or(SyntaxKind::Identifier)
+        } else if let Some(kind) = punctuation(c) {
+            self.position += c.len_utf8();
+            kind
         } else {
             self.position += c.len_utf8();
             SyntaxKind::Error
@@ -63,6 +66,17 @@ fn is_identifier_start(c: char) -> bool {
 
 fn is_identifier_continue(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '$'
+}
+
+/// Returns the kind of a single-character punctuation token, or `None` if `c` is not one.
+fn punctuation(c: char) -> Option<SyntaxKind> {
+    match c {
+        '(' => Some(SyntaxKind::LParen),
+        ')' => Some(SyntaxKind::RParen),
+        ',' => Some(SyntaxKind::Comma),
+        ';' => Some(SyntaxKind::Semicolon),
+        _ => None,
+    }
 }
 
 /// Returns the keyword kind for `text`, or `None` if it is not a keyword.
@@ -102,7 +116,7 @@ mod tests {
             [
                 SyntaxKind::ModuleKeyword,
                 SyntaxKind::Whitespace,
-                SyntaxKind::Ident,
+                SyntaxKind::Identifier,
                 SyntaxKind::Whitespace,
                 SyntaxKind::EndmoduleKeyword,
             ]
@@ -111,6 +125,21 @@ mod tests {
 
     #[test]
     fn keyword_prefix_is_identifier() {
-        assert_eq!(kinds("modules"), [SyntaxKind::Ident]);
+        assert_eq!(kinds("modules"), [SyntaxKind::Identifier]);
+    }
+
+    #[test]
+    fn punctuation_is_one_token_per_character() {
+        assert_eq!(
+            kinds("(a,b);"),
+            [
+                SyntaxKind::LParen,
+                SyntaxKind::Identifier,
+                SyntaxKind::Comma,
+                SyntaxKind::Identifier,
+                SyntaxKind::RParen,
+                SyntaxKind::Semicolon,
+            ]
+        );
     }
 }
