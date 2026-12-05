@@ -35,7 +35,12 @@ impl<'a> Lexer<'a> {
     fn lex_identifier_or_keyword(&mut self, start: usize) -> SyntaxKind {
         self.advance_while(is_identifier_continue);
         let text = &self.src[start..self.position];
-        keyword(text).unwrap_or(SyntaxKind::Identifier)
+        SyntaxKind::from_keyword(text).unwrap_or(SyntaxKind::Identifier)
+    }
+
+    fn lex_number(&mut self) -> SyntaxKind {
+        self.advance_while(|c| c.is_ascii_digit());
+        SyntaxKind::Number
     }
 
     /// Lexes a token starting with `/`: a line comment, a block comment, or a lone slash.
@@ -68,6 +73,8 @@ impl Iterator for Lexer<'_> {
             self.lex_whitespace()
         } else if is_identifier_start(c) {
             self.lex_identifier_or_keyword(start)
+        } else if c.is_ascii_digit() {
+            self.lex_number()
         } else if c == '/' {
             self.lex_slash()
         } else if let Some(kind) = punctuation(c) {
@@ -104,15 +111,8 @@ fn punctuation(c: char) -> Option<SyntaxKind> {
         ')' => Some(SyntaxKind::RParen),
         ',' => Some(SyntaxKind::Comma),
         ';' => Some(SyntaxKind::Semicolon),
-        _ => None,
-    }
-}
-
-/// Returns the keyword kind for `text`, or `None` if it is not a keyword.
-fn keyword(text: &str) -> Option<SyntaxKind> {
-    match text {
-        "module" => Some(SyntaxKind::ModuleKeyword),
-        "endmodule" => Some(SyntaxKind::EndmoduleKeyword),
+        '#' => Some(SyntaxKind::Hash),
+        '.' => Some(SyntaxKind::Dot),
         _ => None,
     }
 }
@@ -168,6 +168,20 @@ mod tests {
                 SyntaxKind::Identifier,
                 SyntaxKind::RParen,
                 SyntaxKind::Semicolon,
+            ]
+        );
+    }
+
+    #[test]
+    fn digit_run_is_one_number() {
+        assert_eq!(
+            kinds("#.8 12"),
+            [
+                SyntaxKind::Hash,
+                SyntaxKind::Dot,
+                SyntaxKind::Number,
+                SyntaxKind::Whitespace,
+                SyntaxKind::Number,
             ]
         );
     }
